@@ -1,3 +1,5 @@
+> **Note:** This project is no longer actively developed. The code and releases stay available.
+
 # ripple
 
 You change one line, and Elixir says "Compiling 92 files". ripple shows which files do that, and which line to change so that it stops.
