@@ -38,3 +38,19 @@ jobs:
           mix local.hex --force > /dev/null; mix archive.build -o ripple.ez && mix archive.install ripple.ez --force
           git clone -q --depth 1 https://github.com/${{ matrix.repo }} /tmp/project
           cd /tmp/project && mix deps.get > /dev/null && cd - && bash test/truth.sh /tmp/project 14
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, truth]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with: { elixir-version: '1.19', otp-version: '28' }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          grep -q "version: \"${GITHUB_REF_NAME#v}\"" mix.exs
+          # The way the README says
+          (cd /tmp && mix local.hex --force && mix archive.install github z00mggwp/ripple tag "$GITHUB_REF_NAME" --force)
+          mix ripple
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Install: \`mix archive.install github z00mggwp/ripple\`. See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/main/CHANGELOG.md)."
