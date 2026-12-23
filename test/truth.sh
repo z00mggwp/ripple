@@ -14,6 +14,13 @@ while read -r said file; do
   cp "$file" /tmp/before
   printf '\n# ripple %s\n' "$RANDOM" >> "$file"
   real=$(mix compile --verbose 2>&1 < /dev/null | grep -c '^Compiled ' || true)
+  if [ "$real" != "$said" ]; then
+    echo "WHY $file: $real instead of $said"
+    echo "WHY after the change ripple says $(mix ripple --numbers 2> /dev/null < /dev/null | grep " $file$")"
+    mix ripple "$file" 2>&1 < /dev/null | sed 's/^/WHY /'
+    printf '\n# again %s\n' "$RANDOM" >> "$file"
+    echo "WHY the second change compiled $(mix compile --verbose 2>&1 < /dev/null | grep -c '^Compiled ')"
+  fi
   if [ "$real" = "$said" ]; then right=$((right + 1)); else wrong=$((wrong + 1)); echo "TRUTH $file: ripple says $said, Elixir compiled $real"; fi
   cp /tmp/before "$file"; mix compile > /dev/null 2>&1 < /dev/null
 done < /tmp/some

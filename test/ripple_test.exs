@@ -23,7 +23,10 @@ defmodule RippleTest do
 
   test "a change goes through what is needed while compiling", %{graph: graph} do
     ripples = Ripple.ripples(graph)
-    for file <- ~w(lib/auth.ex lib/user.ex lib/repo.ex), do: assert(Enum.sort(ripples[file]) == ~w(lib/admin.ex lib/router.ex))
+
+    for file <- ~w(lib/auth.ex lib/user.ex lib/repo.ex),
+        do: assert(Enum.sort(ripples[file]) == ~w(lib/admin.ex lib/router.ex))
+
     assert ripples["lib/router.ex"] == []
     assert_in_delta Ripple.average(graph, ripples), 2.0, 0.001
   end

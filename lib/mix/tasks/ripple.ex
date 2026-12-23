@@ -12,7 +12,10 @@ defmodule Mix.Tasks.Ripple do
   @impl true
   def run(args) do
     {options, files} = OptionParser.parse!(args, strict: [fail_above: :integer, all: :boolean, numbers: :boolean])
-    if Mix.Project.umbrella?(), do: Mix.raise("This is an umbrella project. Run mix ripple in one of the folders in apps/")
+
+    if Mix.Project.umbrella?(),
+      do: Mix.raise("This is an umbrella project. Run mix ripple in one of the folders in apps/")
+
     # Mix takes archives off the path while it compiles
     Code.ensure_loaded!(Ripple)
     Mix.Task.run("compile")
@@ -21,9 +24,14 @@ defmodule Mix.Tasks.Ripple do
 
     cond do
       # For scripts: every file with its number
-      options[:numbers] -> for {file, list} <- Enum.sort(Ripple.ripples(graph)), do: IO.puts("#{length(list) + 1} #{file}")
-      files == [] -> project(graph, options)
-      true -> Enum.each(files, &one(graph, Path.relative_to_cwd(&1), options))
+      options[:numbers] ->
+        for {file, list} <- Enum.sort(Ripple.ripples(graph)), do: IO.puts("#{length(list) + 1} #{file}")
+
+      files == [] ->
+        project(graph, options)
+
+      true ->
+        Enum.each(files, &one(graph, Path.relative_to_cwd(&1), options))
     end
   end
 
@@ -62,7 +70,7 @@ defmodule Mix.Tasks.Ripple do
 
       say(["\n", :bright, "References that cost the most", :reset])
 
-      for {from, to, kind, saved} <- graph |> Ripple.costs(reach) |> Enum.take(5) do
+      for {from, to, kind, saved} <- graph |> Ripple.costs(reach) |> Enum.take(5), saved / count >= 0.1 do
         say("  #{from}#{line(from, to, kind)}")
         say("    #{sentence(from, to, kind, graph)}")
         say("    Without this: #{number(average - saved / count)} files on average instead of #{number(average)}")
@@ -86,19 +94,29 @@ defmodule Mix.Tasks.Ripple do
   end
 
   defp one(graph, file, options) do
-    if file not in graph.files, do: Mix.raise("#{file} is not a file of this project that others use or that uses others")
+    if file not in graph.files,
+      do: Mix.raise("#{file} is not a file of this project that others use or that uses others")
+
     again = graph |> Ripple.ripples() |> Map.fetch!(file) |> Enum.sort()
 
     if again == [] do
       say("A change of #{file} compiles only this file")
     else
-      say([:bright, "A change of #{file} compiles #{length(again)} more #{if length(again) == 1, do: "file", else: "files"}", :reset])
+      say([
+        :bright,
+        "A change of #{file} compiles #{length(again)} more #{if length(again) == 1, do: "file", else: "files"}",
+        :reset
+      ])
 
       # Many files have the same reason. The first step on the way is what they have in common
       groups = again |> Enum.map(&{&1, Ripple.path(graph, &1, file)}) |> Enum.group_by(&elem(&1, 1), &elem(&1, 0))
 
       for {path, files} <- Enum.sort_by(groups, fn {path, files} -> {-length(files), path} end) do
-        say(["\n", if(path == [file], do: "  They need it while compiling", else: "  They need #{hd(path)} while compiling")])
+        say([
+          "\n",
+          if(path == [file], do: "  They need it while compiling", else: "  They need #{hd(path)} while compiling")
+        ])
+
         for next <- tl(path), do: say("    which knows #{next}")
         shown = if options[:all], do: files, else: Enum.take(files, 6)
         for one <- shown, do: say("      #{one}#{line(one, hd(path), :compile)}")
