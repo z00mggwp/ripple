@@ -1,21 +1,17 @@
 defmodule RippleTest do
   use ExUnit.Case, async: true
 
-  @dot """
-  digraph "xref graph" {
-    "lib/router.ex"
-    "lib/router.ex" -> "lib/auth.ex" [label="(compile)"]
-    "lib/auth.ex" -> "lib/user.ex"
-    "lib/auth.ex"
-    "lib/page.ex" -> "lib/user.ex" [label="(export)"]
-    "lib/user.ex" -> "lib/repo.ex"
-    "lib/admin.ex" -> "lib/auth.ex" [label="(compile)"]
-  }
-  """
+  @edges [
+    {"lib/router.ex", "lib/auth.ex", :compile},
+    {"lib/auth.ex", "lib/user.ex", :runtime},
+    {"lib/page.ex", "lib/user.ex", :runtime},
+    {"lib/user.ex", "lib/repo.ex", :runtime},
+    {"lib/admin.ex", "lib/auth.ex", :compile}
+  ]
 
-  setup do: {:ok, graph: Ripple.parse(@dot)}
+  setup do: {:ok, graph: Ripple.build([], @edges)}
 
-  test "reads the graph", %{graph: graph} do
+  test "makes a graph", %{graph: graph} do
     assert graph.files == ~w(lib/admin.ex lib/auth.ex lib/page.ex lib/repo.ex lib/router.ex lib/user.ex)
     assert graph.compile == %{"lib/router.ex" => ["lib/auth.ex"], "lib/admin.ex" => ["lib/auth.ex"]}
     assert graph.all["lib/page.ex"] == ["lib/user.ex"]
@@ -42,7 +38,7 @@ defmodule RippleTest do
   end
 
   test "circles end" do
-    graph = Ripple.build([], [{"a", "b", "compile"}, {"b", "c", "runtime"}, {"c", "a", "runtime"}])
+    graph = Ripple.build([], [{"a", "b", :compile}, {"b", "c", :runtime}, {"c", "a", :runtime}])
     assert Ripple.ripples(graph) == %{"a" => [], "b" => ["a"], "c" => ["a"]}
   end
 end

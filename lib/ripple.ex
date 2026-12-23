@@ -3,25 +3,13 @@ defmodule Ripple do
   Works out which files Elixir compiles again when one file changes.
 
   A file is compiled again if it needs another file while compiling, and that file, or anything
-  that one can reach in any way, has changed.
+  that one can reach by calls, has changed. Files that are only known for their struct do not
+  carry a change on, unless the struct itself changes.
   """
 
   defstruct files: [], compile: %{}, all: %{}
 
-  @doc "Reads the graph that `mix xref graph --format dot` writes."
-  def parse(dot) do
-    edges =
-      for [_, from, to, label] <- Regex.scan(~r/^\s*"([^"]+)" -> "([^"]+)"(?: \[label="\(([^)]*)\)"\])?/m, pad(dot)) do
-        {from, to, label}
-      end
-
-    nodes = for [_, node] <- Regex.scan(~r/^\s*"([^"]+)"\s*$/m, dot), do: node
-    build(nodes, edges)
-  end
-
-  # Regex.scan leaves out groups at the end that did not match
-  defp pad(dot), do: Regex.replace(~r/^(\s*"[^"]+" -> "[^"]+")\s*$/m, dot, "\\1 [label=\"(runtime)\"]")
-
+  @doc "Makes the graph from a list of files and edges `{from, to, :compile | :runtime}`."
   def build(nodes, edges) do
     files = Enum.uniq(nodes ++ Enum.flat_map(edges, fn {from, to, _} -> [from, to] end)) |> Enum.sort()
     group = fn edges -> Enum.group_by(edges, &elem(&1, 0), &elem(&1, 1)) end
@@ -29,7 +17,7 @@ defmodule Ripple do
     %__MODULE__{
       files: files,
       all: group.(edges),
-      compile: edges |> Enum.filter(&(elem(&1, 2) =~ "compile")) |> group.()
+      compile: edges |> Enum.filter(&(elem(&1, 2) == :compile)) |> group.()
     }
   end
 

@@ -9,6 +9,8 @@ defmodule Mix.Tasks.Ripple do
   """
   use Mix.Task
 
+  import Mix.Compilers.Elixir, only: [read_manifest: 1, source: 1]
+
   @impl true
   def run(args) do
     {options, files} = OptionParser.parse!(args, strict: [fail_above: :integer, all: :boolean, numbers: :boolean])
@@ -19,7 +21,7 @@ defmodule Mix.Tasks.Ripple do
     # Mix takes archives off the path while it compiles
     Code.ensure_loaded!(Ripple)
     Mix.Task.run("compile")
-    graph = Ripple.parse(xref())
+    graph = graph()
     if graph.files == [], do: Mix.raise("There are no Elixir files in this project")
 
     cond do
@@ -35,19 +37,34 @@ defmodule Mix.Tasks.Ripple do
     end
   end
 
-  defp xref do
-    file = Path.join(System.tmp_dir!(), "ripple-#{System.unique_integer([:positive])}-#{System.pid()}.dot")
-    # xref prints a hint how to draw the graph, nobody needs that here
-    shell = Mix.shell()
-    Mix.shell(Mix.Shell.Quiet)
+  # What Elixir itself remembers about the last compile. mix xref reads it the same way, but
+  # its output does not say whether a file that is known for a struct is called as well
+  defp graph do
+    sources =
+      for manifest <- Mix.Tasks.Compile.Elixir.manifests(), source <- manifest |> read_manifest() |> elem(1) do
+        case source do
+          {file, source(modules: modules, compile_references: compile, runtime_references: runtime)} ->
+            {file, modules, compile, runtime}
 
-    try do
-      Mix.Task.rerun("xref", ["graph", "--format", "dot", "--output", file])
-      File.read!(file)
-    after
-      Mix.shell(shell)
-      File.rm(file)
-    end
+          # Elixir 1.15 has the file in the record
+          source(modules: modules, compile_references: compile, runtime_references: runtime) ->
+            {elem(source, 1), modules, compile, runtime}
+        end
+      end
+
+    files = for {file, modules, _, _} <- sources, module <- modules, into: %{}, do: {module, file}
+    for {file, modules, _, _} <- sources, do: Process.put({:modules, file}, modules)
+
+    edges =
+      for {file, _, compile, runtime} <- sources,
+          {kind, modules} <- [compile: compile, runtime: runtime],
+          module <- modules,
+          other = files[module],
+          other != nil and other != file,
+          uniq: true,
+          do: {file, other, kind}
+
+    Ripple.build(for({file, _, _, _} <- sources, do: file), edges)
   end
 
   defp project(graph, options) do
@@ -125,11 +142,11 @@ defmodule Mix.Tasks.Ripple do
     end
   end
 
-  # The line with the reference, from xref. It names modules, so look which modules are in the file
+  # The line with the reference, from xref. It names modules, not files
   defp line(from, to, kind) do
-    with {:ok, text} <- File.read(to),
-         modules = for([_, module] <- Regex.scan(~r/^\s*defmodule\s+([A-Z][\w.]*)/m, text), do: module),
-         [_ | _] = lines <- trace(from) do
+    modules = for module <- Process.get({:modules, to}, []), do: inspect(module)
+
+    with [_ | _] = lines <- trace(from) do
       label = if kind == :compile, do: "(compile)", else: ""
 
       Enum.find_value(lines, "", fn text ->
