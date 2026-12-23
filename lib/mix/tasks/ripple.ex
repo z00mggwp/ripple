@@ -13,6 +13,8 @@ defmodule Mix.Tasks.Ripple do
   def run(args) do
     {options, files} = OptionParser.parse!(args, strict: [fail_above: :integer, all: :boolean, numbers: :boolean])
     if Mix.Project.umbrella?(), do: Mix.raise("This is an umbrella project. Run mix ripple in one of the folders in apps/")
+    # Mix takes archives off the path while it compiles
+    Code.ensure_loaded!(Ripple)
     Mix.Task.run("compile")
     graph = Ripple.parse(xref())
     if graph.files == [], do: Mix.raise("There are no Elixir files in this project")
